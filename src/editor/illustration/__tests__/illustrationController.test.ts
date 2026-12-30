@@ -458,7 +458,7 @@ describe("開始の条件(design.md の開始の条件 1〜6)", () => {
         title: "未知のプリセット名",
         illustration: { template: { preset: "gemma5" } },
         toast:
-          "挿し絵用のテンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink です",
+          "挿し絵用のテンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink / muse / muse-think です",
       },
       {
         title: "本文の差し込み口が無い",

@@ -109,8 +109,10 @@ Choose it under "Prompt template" in the AI settings. The choice is saved as soo
 | `gemma4-think` | Gemma 4 | On |
 | `chatml` | ChatML-format models | Left to the model |
 | `chatml-nothink` | ChatML-format models | Suppressed |
+| `muse` | Muse (Muse-Glimmer-1.5 and so on) | Off |
+| `muse-think` | Muse (Muse-Glimmer-1.5 and so on) | On |
 
-When you choose `gemma4-think`, Sumire adds the tags that separate thinking from the text (`<|channel>` and `<channel|>`) to `thinking` in `sumire.json`. It does not change any other setting. Adjust these two to the length of the thinking:
+When you choose `gemma4-think` or `muse-think`, Sumire adds the tags that separate thinking from the text to `thinking` in `sumire.json`. It does not change any other setting. Adjust these two to the length of the thinking:
 
 - **Max Tokens**: this value includes the tokens spent on thinking. The default for new projects is 4000. When it is below 1000, a hint appears in the settings. Raise it if generation stops in the middle of the thinking.
 - **Timeout**: in new projects, a request times out after 120 seconds. If generation takes longer, raise `timeoutMs` (default 120000) in the same section of `sumire.json`. Before editing `sumire.json`, close the project with "Close Project" in the header, and reopen it after editing (`sumire.json` is read only when a project is opened).

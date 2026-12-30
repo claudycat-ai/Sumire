@@ -47,6 +47,10 @@ const EXPECTED_PRESETS: Record<PromptTemplatePresetName, string> = {
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{settings}}<|im_end|>\n<|im_start|>assistant\n{{body}}",
   "chatml-nothink":
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{settings}}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n{{body}}",
+  muse:
+    "<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{settings}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>{{body}}",
+  "muse-think":
+    "<|start|>system<|message|>{{system}}\n\nReasoning strength: 32.<|eot|><|start|>user<|message|>{{settings}}\n\n{{body}}<|eot|><|start|>assistant to=self",
 };
 
 const PRESET_NAMES = Object.keys(EXPECTED_PRESETS) as PromptTemplatePresetName[];
@@ -60,7 +64,7 @@ function fill(template: string, contents: PromptTemplateContents): string {
 }
 
 describe("内蔵プリセット", () => {
-  it("プリセットは gemma4 / gemma4-think / chatml / chatml-nothink の 4 つで、中身が表のとおり(2.1, 2.2)", () => {
+  it("プリセットは gemma4 / gemma4-think / chatml / chatml-nothink / muse / muse-think の 6 つで、中身が表のとおり(2.1, 2.2)", () => {
     expect(PROMPT_TEMPLATE_PRESETS).toEqual(EXPECTED_PRESETS);
   });
 
@@ -84,7 +88,7 @@ describe("内蔵プリセット", () => {
     );
   });
 
-  it.each(["gemma4", "chatml", "chatml-nothink"] as const)(
+  it.each(["gemma4", "chatml", "chatml-nothink", "muse"] as const)(
     "思考なしの %s は本文で終わり、本文の後ろに何も置かない(2.5)",
     (name) => {
       const template = expectOk(resolvePromptTemplate({ preset: name }));
@@ -100,6 +104,14 @@ describe("内蔵プリセット", () => {
     const template = expectOk(resolvePromptTemplate({ preset: "gemma4-think" }));
     const rendered = renderPromptTemplate(template, CONTENTS);
     expect(rendered.endsWith("<|turn>user\nSET\n\nBODY<turn|>\n<|turn>model\n")).toBe(true);
+  });
+
+  it("muse-think は本文を user の番に置き、思考の宛先まで書いたモデルの番の開始で終える", () => {
+    const template = expectOk(resolvePromptTemplate({ preset: "muse-think" }));
+    const rendered = renderPromptTemplate(template, CONTENTS);
+    expect(
+      rendered.endsWith("<|start|>user<|message|>SET\n\nBODY<|eot|><|start|>assistant to=self"),
+    ).toBe(true);
   });
 
   it("gemma4-think で設定が空なら、user の番が改行 2 つ + 本文で始まる(3.4)", () => {
@@ -306,18 +318,24 @@ describe("挿し絵用のプリセット", () => {
       "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{body}}<|im_end|>\n<|im_start|>assistant\n",
     "chatml-nothink":
       "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{body}}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    muse:
+      "<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>",
+    "muse-think":
+      "<|start|>system<|message|>{{system}}\n\nReasoning strength: 32.<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self",
   };
 
-  /** 描画したプロンプトの終わり(モデルの番の開始。思考を止める 2 つは空の思考のあと)。 */
+  /** 描画したプロンプトの終わり(モデルの番の開始。思考を止める 3 つは空の思考のあと)。 */
   const EXPECTED_ENDINGS: Record<PromptTemplatePresetName, string> = {
     gemma4: "<|turn>user\nBODY<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
     "gemma4-think": "<|turn>user\nBODY<turn|>\n<|turn>model\n",
     chatml: "<|im_start|>user\nBODY<|im_end|>\n<|im_start|>assistant\n",
     "chatml-nothink":
       "<|im_start|>user\nBODY<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    muse: "<|start|>user<|message|>BODY<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>",
+    "muse-think": "<|start|>user<|message|>BODY<|eot|><|start|>assistant to=self",
   };
 
-  it("続き生成と同じ 4 つの名前を持ち、中身が表のとおり(6.3)", () => {
+  it("続き生成と同じ 6 つの名前を持ち、中身が表のとおり(6.3)", () => {
     expect(ILLUSTRATION_TEMPLATE_PRESETS).toEqual(EXPECTED_ILLUSTRATION_PRESETS);
     expect(Object.keys(ILLUSTRATION_TEMPLATE_PRESETS).sort()).toEqual(
       Object.keys(PROMPT_TEMPLATE_PRESETS).sort(),
@@ -347,15 +365,20 @@ describe("挿し絵用のプリセット", () => {
     },
   );
 
-  it.each(["gemma4", "chatml-nothink"] as const)(
+  it.each([
+    ["gemma4", "<|channel>thought\n<channel|>"],
+    ["chatml-nothink", "<think>\n\n</think>\n\n"],
+    [
+      "muse",
+      " to=self<|message|><|eom|><|start|>assistant to=user<|message|>",
+    ],
+  ] as const)(
     "思考を止める %s は、モデルの番の始まりに空の思考を置く(6.4)",
-    (name) => {
+    (name, emptyThought) => {
       const template = expectOk(
         resolvePromptTemplate({ preset: name }, ILLUSTRATION_TEMPLATE_PRESETS),
       );
       const rendered = renderPromptTemplate(template, CONTENTS);
-      const emptyThought =
-        name === "gemma4" ? "<|channel>thought\n<channel|>" : "<think>\n\n</think>\n\n";
       expect(rendered.endsWith(emptyThought)).toBe(true);
     },
   );

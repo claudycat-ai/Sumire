@@ -62,7 +62,7 @@ describe("resolveIllustrationConfig: 設定の有無と形(規則 1〜3)", () =>
 });
 
 describe("resolveIllustrationConfig: 続き生成のテンプレートを使う(規則 3)", () => {
-  it.each(["gemma4", "gemma4-think", "chatml", "chatml-nothink"] as const)(
+  it.each(["gemma4", "gemma4-think", "chatml", "chatml-nothink", "muse", "muse-think"] as const)(
     "illustration が無く、続き生成が %s なら、同じ名前の挿し絵用のプリセットを使う",
     (name) => {
       const result = resolveIllustrationConfig(undefined, { preset: name });

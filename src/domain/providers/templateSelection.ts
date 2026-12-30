@@ -31,6 +31,8 @@ export const TEMPLATE_CHOICES: readonly TemplateChoice[] = Object.freeze([
   "gemma4-think",
   "chatml",
   "chatml-nothink",
+  "muse",
+  "muse-think",
 ]);
 
 /** いまの指定の状態。 */
@@ -54,6 +56,15 @@ const GEMMA4_THINKING_TAGS: ThinkingTagPair = Object.freeze({
 });
 
 /**
+ * Muse の思考(宛先が `self` のメッセージ)と、本文(宛先が `user` のメッセージ)の始まりの組。
+ * プロンプトを `<|start|>assistant to=self` で終えるので、応答は `<|message|>` から始まる。
+ */
+const MUSE_THINKING_TAGS: ThinkingTagPair = Object.freeze({
+  open: "<|message|>",
+  close: "<|start|>assistant to=user<|message|>",
+});
+
+/**
  * プリセットごとの付帯情報。型を `Record<PromptTemplatePresetName, …>` にして、
  * プリセットを足したときの足し忘れをコンパイル時に検出する。
  */
@@ -67,6 +78,11 @@ export const TEMPLATE_PRESET_INFO: Readonly<
   },
   chatml: { thinking: false, requiredThinkingTags: [] },
   "chatml-nothink": { thinking: false, requiredThinkingTags: [] },
+  muse: { thinking: false, requiredThinkingTags: [] },
+  "muse-think": {
+    thinking: true,
+    requiredThinkingTags: [MUSE_THINKING_TAGS],
+  },
 });
 
 /** Max Tokens の案内を出す境目(この値未満で出す)。 */

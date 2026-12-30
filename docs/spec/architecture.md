@@ -195,7 +195,7 @@ Sumire が受け持つのは、モデルのファイル・コンテキスト長�
 - 画面の判断(いまの指定を「指定なし / プリセット / 自由記述 / 読めない指定」に分ける、選択肢から保存する値を作る、プリセットごとの付帯情報)は `domain/providers/templateSelection.ts` が持つ。指定の解釈は `resolvePromptTemplate` の結果から導き、独自に解釈し直さない。`promptTemplate.ts` から `templateSelection.ts` への依存は作らない。
 - 保存は `aiConfigStore` の `saveTemplateSelection` で行う。セクションの `template`(と、思考を分けるタグを足すときだけ `thinking`)を置き換えて保存し、成否を返す。保存に失敗したら、そのセクションの `template` と `thinking` だけを呼ぶ前の値に戻す(保存の失敗のトーストは、ほかの AI 設定の保存と同じ)。
 - 提案コントローラは、要求のたびにストアからセクションを読み、テンプレートを解決し直す。生成中の要求は、開始時に解決したテンプレートを持ち回る。したがって、画面で選び直すと次の要求から効き、生成中の提案には影響しない。提案コントローラは変えていない。
-- 思考ありのプリセット(`gemma4-think`)を選ぶと、思考を分けるタグの組を `thinking.tags` に足す(下の「プリセットの中身」の `gemma4-think` の項)。
+- 思考ありのプリセット(`gemma4-think` / `muse-think`)を選ぶと、思考を分けるタグの組を `thinking.tags` に足す(下の「プリセットの中身」の `gemma4-think` と `muse-think` の項)。
 
 **適用位置**: 提案コントローラが、提案要求のたびに、生成を始める前(生成中の表示を出す前)に `resolvePromptTemplate(config.template)`(`domain/providers/promptTemplate.ts`)でテンプレートを解決する。`template` を読む口はこの関数に限る。解決するのは、プロバイダがローカルの Completion のプロバイダ(OpenAI 互換と `llama-server`。判定は `domain/providers/types.ts` の `isLocalCompletionProvider`)のときだけで、OpenAI プロバイダ(クラウド)では `template` が書かれていても読まず、挙動を変えない。`llama-server` を対象に加えたのは 2026-11-12(`llama-server-provider` spec)で、規則とプリセットは変えていない。解決済みのテンプレートは、ContextBuilder(トークン予算の計算、本書「コンテキスト構築の優先順位」)と `GenerationRequest.promptTemplate` の両方に渡す。差し込み口に内容を入れるのは `OpenAICompatibleAdapter`(それを継承する `LlamaServerAdapter` も同じコードを通る)で、`renderPromptTemplate` を使う。
 
@@ -212,8 +212,8 @@ Sumire が受け持つのは、モデルのファイル・コンテキスト長�
 - BOS はテンプレートに含めない。今と同じく推論サーバーが付ける。区切り(`<|turn>` や `<|im_start|>` など)は、推論サーバーがモデルの特殊トークンとして解釈することを前提にする。
 
 **本文の位置と思考の有無**:
-- 思考なしのテンプレート(`gemma4` / `chatml` / `chatml-nothink`)は、本文をモデルの番の最後に置く。本文がプロンプトの最後になり、後ろには何も付けないので、生成された続きがカーソル位置からそのままつながる。システムプロンプトと設定は本文より前に置く。
-- 思考ありのテンプレート(`gemma4-think`)は、本文を user の番に置き、プロンプトをモデルの番の開始で終える。思考はモデルの番の先頭で行われるため。本文をモデルの番に先に埋めて思考をオンにすると崩れた(下の実測)。モデルが書きかけを言い直してから続けることがありうる。そのときは書き手が採用後に手で削る。
+- 思考なしのテンプレート(`gemma4` / `chatml` / `chatml-nothink` / `muse`)は、本文をモデルの番の最後に置く。本文がプロンプトの最後になり、後ろには何も付けないので、生成された続きがカーソル位置からそのままつながる。システムプロンプトと設定は本文より前に置く。
+- 思考ありのテンプレート(`gemma4-think` / `muse-think`)は、本文を user の番に置き、プロンプトをモデルの番の開始で終える。思考はモデルの番の先頭で行われるため。本文をモデルの番に先に埋めて思考をオンにすると崩れた(下の実測)。モデルが書きかけを言い直してから続けることがありうる。そのときは書き手が採用後に手で削る。
 
 **内蔵プリセット**: 名前で選ぶ(`{ "preset": "gemma4" }`)。名前は大文字小文字を区別する完全一致。定義は `domain/providers/promptTemplate.ts` の `PROMPT_TEMPLATE_PRESETS`。
 
@@ -223,8 +223,10 @@ Sumire が受け持つのは、モデルのファイル・コンテキスト長�
 | `gemma4-think` | Gemma 4 | あり(system の番の頭で思考を有効にする) | user の番(プロンプトはモデルの番の開始で終わる) |
 | `chatml` | ChatML | 先埋めなし | assistant の番の最後(プロンプトの最後) |
 | `chatml-nothink` | ChatML | 止める(空の思考ブロックを先に埋める) | assistant の番の最後(プロンプトの最後) |
+| `muse` | Muse | なし(モデルの番の頭に空の思考を置く) | モデルの番の最後(プロンプトの最後) |
+| `muse-think` | Muse | あり(モデルの番の宛先を思考の `self` にする) | user の番(プロンプトは思考の宛先で終わる) |
 
-各プリセットの中身は次のとおり。コード片の行の切れ目は改行(`\n`)1 つを表す。最後の行の後ろには、`gemma4-think` だけ改行が 1 つ付き、ほかの 3 つは何も付かない(`{{body}}` で終わる)。
+各プリセットの中身は次のとおり。コード片の行の切れ目は改行(`\n`)1 つを表す。最後の行の後ろには、`gemma4-think` だけ改行が 1 つ付き、ほかは何も付かない(`muse-think` は ` to=self`、残りの 4 つは `{{body}}` で終わる)。
 
 `gemma4`:
 
@@ -276,18 +278,41 @@ Sumire が受け持つのは、モデルのファイル・コンテキスト長�
 {{body}}
 ```
 
+`muse`:
+
+```
+<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{settings}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>{{body}}
+```
+
+`muse-think`:
+
+```
+<|start|>system<|message|>{{system}}
+
+Reasoning strength: 32.<|eot|><|start|>user<|message|>{{settings}}
+
+{{body}}<|eot|><|start|>assistant to=self
+```
+
 - `gemma4-think` で設定が空のときは、user の番が `\n\n` + 本文で始まる。
 - `gemma4-think` の応答は `<|channel>thought\n…<channel|>` で始まる。text-generation-webui(llama.cpp loader)では、ストリーミングでも `<|channel>` と `<channel|>` がそれぞれ 1 つのチャンクとして文字列で届くことを確かめた(2026-11-04)。思考を本文と分けるには、`thinking.tags`(本書「`sumire.json`」節)に `{ "open": "<|channel>", "close": "<channel|>" }` が要る。無ければ、思考は分離されずに本文としてゴーストに出る。`thinking.tags` に有効な組が 1 つでもあると既定の `<think>` の組は使われなくなるので、ほかのモデルと共用するなら両方を並べる。
   - AI 設定画面で `gemma4-think` を選ぶと、Sumire がこの組を `thinking.tags` に書き足して保存する(2026-11-16、`template-settings-ui` spec)。今ある組は消さず、並びも変えずに後ろへ足す。有効な組が 1 つも無いとき(`thinking` が無いときを含む)は、既定の `<think>` の組も一緒に書く(`<think>` の分離が外れないように)。組がすでにあれば書き換えない。
   - 思考の分離が無効(`enabled: false`)なら、足さず、有効にもしない。画面に、思考の文が提案に混ざることを注記で出す。
-  - ほかのプリセットや「指定なし」に選び直しても、足した組は消さない。`gemma4-think` 以外の選択肢では、`thinking` を書き換えない。
+  - ほかのプリセットや「指定なし」に選び直しても、足した組は消さない。思考ありでない選択肢では、`thinking` を書き換えない。
   - 思考の分離の設定は続き提案と挿し絵の情景文で共通なので、足した組は挿し絵の情景文の思考の分離にも効く。手で書き足したときと同じ結果になる。
   - `sumire.json` を直接編集して `gemma4-think` を指定したときは、これまでどおり書き手が組を書き足す。
   - 当初(`prompt-template` spec)は、テンプレートと思考の分離の設定を独立させ、テンプレートがタグの組を自動で足すことはないとしていた。画面から選べる形にしたときに、選ぶだけで思考が本文と分かれるよう改めた。分離の規則(`resolveThinkingTags`、`thinkingSplitter.ts`)は変えていない。
-- `gemma4-think` は思考に約 1,900〜2,300 字(英語)を使う。2026-11-04 の実測(gemma-4-31B-it Q4_0、RTX 5090、約 28 tok/s)では、思考と本文を合わせて 1,800 トークンに約 64 秒かかり、既定の `timeoutMs`(60000)ではタイムアウトした。`maxTokens` は 1,800 前後、`timeoutMs` は 120000 程度にする。AI 設定画面は、`gemma4-think` が選ばれていて Max Tokens が 1000 未満のとき、思考の分も Max Tokens に含まれることと、値を上げることを勧める案内を出す。値は書き換えない(Max Tokens とタイムアウトは書き手が決める)。
+- `gemma4-think` は思考に約 1,900〜2,300 字(英語)を使う。2026-11-04 の実測(gemma-4-31B-it Q4_0、RTX 5090、約 28 tok/s)では、思考と本文を合わせて 1,800 トークンに約 64 秒かかり、既定の `timeoutMs`(60000)ではタイムアウトした。`maxTokens` は 1,800 前後、`timeoutMs` は 120000 程度にする。AI 設定画面は、思考ありのプリセットが選ばれていて Max Tokens が 1000 未満のとき、思考の分も Max Tokens に含まれることと、値を上げることを勧める案内を出す。値は書き換えない(Max Tokens とタイムアウトは書き手が決める)。
 - `chatml` は、思考しない ChatML のモデルの基本形。思考する ChatML のモデルには使わない。2026-11-04 に、思考する ChatML のモデル(Qwen3.8-27B ベースの fine-tune)で試すと、数文字(0〜17 字)を書いたところで `<|im_end|>` を出して番を終え、アプリでは「応答が空です」になった(ストリーミング・非ストリーミングとも、各 2 本以上)。思考する ChatML のモデルには `chatml-nothink` を使う。
 - `chatml-nothink` は、2026-11-01 に Qwen3.8-27B ベースの fine-tune で、思考なしで品質が一番良かった形(空の思考ブロックを先に埋めてから本文を置く)。
 - ChatML の 2 つは、2026-11-04 の時点で ChatML のモデルでは実測していない。崩れた場合はプリセットの中身を直す(`sumire.json` の形は変えない)。
+- `muse-think` は、Muse(Muse-Glimmer-1.5-30B とその派生モデル)用(2026-12-30)。Muse は、モデルの番の宛先で思考(`to=self`)と本文(`to=user`)を分ける。応答は `<|message|>思考<|start|>assistant to=user<|message|>本文` の形で届く。思考を分けるタグの組は `{ "open": "<|message|>", "close": "<|start|>assistant to=user<|message|>" }` で、AI 設定画面で選ぶと `gemma4-think` と同じ規則で書き足す。
+  - プロンプトは思考の宛先(` to=self`)まで書いて終える。`<|start|>assistant` で終えて宛先をモデルに選ばせると、150 回中 7 回、思考を飛ばして ` to=user` から始まった(通しで見た 1 本は、そのまま本文なしで終わった)。宛先まで書くと 150 回とも思考から始まった。
+  - `Reasoning strength` は、モデルの公式のテンプレートにある思考の長さの指定。32 は公式の `medium` に当たる。思考と本文の合計は、32 で約 1,200〜1,700 トークン、指定なしで約 2,100〜3,100 トークン、256(`high`)では 4 本中 2 本が 4,000 トークンで切れた。変えたいときは、自由記述で書く。
+  - 実測は `llama-server`(b13647、RTX 5090、約 75 tok/s)の `Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-UD-Q5_K_M.gguf`。区切りが応答に文字列として届くことは `llama-server` でだけ確かめた。区切りを応答から除く推論サーバーでは、思考を分けられない。
+- `muse` は、Muse 用の思考なしの形(2026-12-30)。モデルの番の頭に空の思考(`to=self` の空のメッセージ)を置いてから、本文を `to=user` の番に先に埋める。上と同じ環境で、2 つの場面(うち 1 つは設定が空の形も)を計 36 回試し、反復に崩れず、書きかけの語からそのまま続いた。
+  - 空の思考を置かずに本文だけを先に埋めた形と、素の連結では、途中から同じ文の反復に崩れることがあった。
+  - 思考しないので `Reasoning strength` は書かない。書いても(8)違いは見られなかった。
 
 自由記述のテンプレート(`{ "custom": … }`)は、プリセットに無いモデルのために書き手が書く。差し込み口の規則はプリセットと同じで、プリセットも同じ解析を通る。
 
@@ -296,7 +321,7 @@ Sumire が受け持つのは、モデルのファイル・コンテキスト長�
 | 不備 | 当たる値 | トースト(ja) |
 | --- | --- | --- |
 | 読めない形 | オブジェクトでない(配列を含む)、`preset` と `custom` の両方がある・どちらも無い、`preset` が文字列でない、`custom` が文字列でも文字列の配列でもない | テンプレートの指定を読めません。sumire.json の template には preset か custom のどちらか一方を書いてください |
-| 未知のプリセット | `preset` が内蔵プリセットの名前に無い | テンプレートのプリセット「{{name}}」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink です |
+| 未知のプリセット | `preset` が内蔵プリセットの名前に無い | テンプレートのプリセット「{{name}}」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink / muse / muse-think です |
 | 本文の差し込み口なし | テンプレートに `{{body}}` が無い(`custom` の空配列も、空文字列としてここに入る) | テンプレートに本文の差し込み口 {{slot}} がありません |
 | 差し込み口の重複 | いずれかの差し込み口が 2 つ以上ある | テンプレートに差し込み口 {{slot}} が 2 つ以上あります |
 
@@ -582,10 +607,12 @@ MVP のあとに加えたアダプタ:
 | `gemma4-think` | Gemma 4 | あり(system の番の頭で思考を有効にする) |
 | `chatml` | ChatML | 先埋めなし |
 | `chatml-nothink` | ChatML | 止める(モデルの番の頭に空の思考ブロックを置く) |
+| `muse` | Muse | 止める(モデルの番の頭に空の思考を置く) |
+| `muse-think` | Muse | あり(モデルの番の宛先を思考の `self` にする) |
 
-4 つとも、指示文(`{{system}}`)を system の番に、文脈(`{{body}}`)を user の番に置き、プロンプトをモデルの番の開始で終える。`{{settings}}` は置かない。区切りの綴りは続き生成のプリセットと同じ。
+どれも、指示文(`{{system}}`)を system の番に、文脈(`{{body}}`)を user の番に置き、プロンプトをモデルの番の開始で終える。`{{settings}}` は置かない。区切りの綴りは続き生成のプリセットと同じ。
 
-各プリセットの中身は次のとおり。コード片の行の切れ目は改行(`\n`)1 つを表す。最後の行の後ろの改行は、`gemma4` は無し(`<channel|>` で終わる)、`gemma4-think` と `chatml` は 1 つ、`chatml-nothink` は 2 つ(`</think>` の後ろに空行が 1 つ入る)。
+各プリセットの中身は次のとおり。コード片の行の切れ目は改行(`\n`)1 つを表す。最後の行の後ろの改行は、`gemma4` は無し(`<channel|>` で終わる)、`gemma4-think` と `chatml` は 1 つ、`chatml-nothink` は 2 つ(`</think>` の後ろに空行が 1 つ入る)、`muse` と `muse-think` は無し。
 
 `gemma4`:
 
@@ -632,9 +659,23 @@ MVP のあとに加えたアダプタ:
 </think>
 ```
 
-- 想定する使い方は、思考ありのモデルに `gemma4-think` で場面を整理させること。思考を情景文から分けるには、続き生成と同じく、書き手が `thinking.tags` にそのモデルのタグの組(Gemma 4 なら `{ "open": "<|channel>", "close": "<channel|>" }`)を書いておく。書いていなければ、思考は分離されずに情景文としてメモに入る。続き提案のテンプレートとして AI 設定画面で `gemma4-think` を選んだことがあれば、Gemma 4 の組はそのときに書き足されている(本書「プロンプトテンプレート」)。
+`muse`:
+
+```
+<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>
+```
+
+`muse-think`:
+
+```
+<|start|>system<|message|>{{system}}
+
+Reasoning strength: 32.<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self
+```
+
+- 想定する使い方は、思考ありのモデルに `gemma4-think` や `muse-think` で場面を整理させること。思考を情景文から分けるには、続き生成と同じく、書き手が `thinking.tags` にそのモデルのタグの組(Gemma 4 なら `{ "open": "<|channel>", "close": "<channel|>" }`)を書いておく。書いていなければ、思考は分離されずに情景文としてメモに入る。続き提案のテンプレートとして AI 設定画面で `gemma4-think` を選んだことがあれば、Gemma 4 の組はそのときに書き足されている(本書「プロンプトテンプレート」)。
 - 自由記述のテンプレートも続き生成と同じ規則で受け付ける。ただし挿し絵では、設定を `{{body}}` の中の `【設定】` のブロックに入れる(下の「文脈の形」)ので、`{{settings}}` に入る内容は常に空になる。`{{settings}}` を書いてもエラーにはならないが、何も入らない。`{{system}}` を省くと、指示文はプロンプトに入らず、トークン予算でも数えない。
-- `gemma4-think` は 2026-11-05 に実機(text-generation-webui の `gemma-4-31B-it`)で確かめた。3 場面とも思考のあとに情景文が出て、思考は分離できた。`gemma4` / `chatml` / `chatml-nothink` は実機で確かめていない。崩れた場合はプリセットの中身を直す(`sumire.json` の形は変えない)。
+- `gemma4-think` は 2026-11-05 に実機(text-generation-webui の `gemma-4-31B-it`)で確かめた。3 場面とも思考のあとに情景文が出て、思考は分離できた。`muse-think` は 2026-12-30 に、`llama-server` の Muse-Glimmer-1.5-30B の派生モデルで、1 場面を 3 回試して同じことを確かめた。`muse` も同じ条件で、思考なしで情景文だけが出ることを確かめた。`gemma4` / `chatml` / `chatml-nothink` は実機で確かめていない。崩れた場合はプリセットの中身を直す(`sumire.json` の形は変えない)。
 
 ### 内蔵の指示文
 
@@ -1111,7 +1152,7 @@ my-novel/
 - 開始タグか終了タグが空文字の組は無視する。有効な組が 1 つも無ければ、`<think>` / `</think>` の 1 組として動く。
 - 型の合わない部分(真偽値でない `enabled`、配列でない `tags`、`open` か `close` が文字列でない組)は、読み込み時にその部分だけ捨てる。設定の誤りでトーストは出さない。
 - 既定値 `{ "enabled": true, "tags": [{ "open": "<think>", "close": "</think>" }] }` は、新規プロジェクトの両プロバイダのセクションにだけ書く。既存プロジェクトの `sumire.json` に `thinking` が無ければ、保存しても書き足さない(読み込みで既定値を埋めない)。書かれていれば、AI 設定画面で他の項目を保存しても失わない。
-- 例外として、AI 設定画面のプロンプトテンプレートの欄で `gemma4-think` を選んだときは、Gemma 4 の組が無ければ Sumire が `tags` に書き足す(本書「プロンプトテンプレート」の `gemma4-think` の項)。`thinking` が無いプロジェクトでは、このとき `tags` だけを持つ `thinking` が書かれる。
+- 例外として、AI 設定画面のプロンプトテンプレートの欄で思考ありのプリセット(`gemma4-think` / `muse-think`)を選んだときは、そのモデルの組が無ければ Sumire が `tags` に書き足す(本書「プロンプトテンプレート」の各プリセットの項)。`thinking` が無いプロジェクトでは、このとき `tags` だけを持つ `thinking` が書かれる。
 - 思考の分離の設定の全体(有効・無効、タグの組の編集)は AI 設定画面には出さない。変えるときは `sumire.json` を直接編集する。
 - `schemaVersion` は上げない。省略できるフィールドの追加なので、古い Sumire でも読める(古い Sumire で保存すると `thinking` は消えるが、既定値で動く)。
 

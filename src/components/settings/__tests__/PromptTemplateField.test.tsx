@@ -124,7 +124,7 @@ describe("いまの指定の表示(2.1–2.5, 7.2)", () => {
     expect(screen.getByText(/空の思考を先に置いて/)).toBeTruthy();
   });
 
-  it("選択肢は「指定なし」と 4 つのプリセットで、表示名にプリセットの名前を含む", () => {
+  it("選択肢は「指定なし」と 6 つのプリセットで、表示名にプリセットの名前を含む", () => {
     loadSection({ template: undefined });
     render(<Harness />);
     const labels = Array.from(select().options).map((o) => o.value);
@@ -134,6 +134,8 @@ describe("いまの指定の表示(2.1–2.5, 7.2)", () => {
       "gemma4-think",
       "chatml",
       "chatml-nothink",
+      "muse",
+      "muse-think",
     ]);
     expect(
       Array.from(select().options).find((o) => o.value === "gemma4-think")

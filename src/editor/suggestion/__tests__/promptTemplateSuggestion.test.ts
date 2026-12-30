@@ -293,7 +293,7 @@ describe("テンプレートの指定の不備(prompt-template 4.2, 4.3, 4.4)", 
       title: "未知のプリセット名なら、その名前が無いことを伝える(prompt-template 4.2)",
       template: { preset: "gemma5" },
       toast:
-        "テンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink です",
+        "テンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink / muse / muse-think です",
     },
     {
       title: "本文の差し込み口が無いなら、{{body}} が無いことを伝える(prompt-template 4.3)",

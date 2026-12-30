@@ -14,12 +14,20 @@ import {
   type TemplateSelectionState,
 } from "@/domain/providers/templateSelection";
 import { PROMPT_TEMPLATE_PRESETS } from "@/domain/providers/promptTemplate";
+import {
+  createThinkingSplitter,
+  resolveThinkingTags,
+} from "@/domain/providers/thinkingSplitter";
 import type { ThinkingConfig } from "@/domain/providers/types";
 
 // `template-settings-ui` spec task 1.1: テンプレートの指定についての判断の規則。
 
 const GEMMA4_TAGS = { open: "<|channel>", close: "<channel|>" };
 const THINK_TAGS = { open: "<think>", close: "</think>" };
+const MUSE_TAGS = {
+  open: "<|message|>",
+  close: "<|start|>assistant to=user<|message|>",
+};
 
 describe("describeTemplateSelection(2.2–2.5)", () => {
   it("未設定と null は「指定なし」", () => {
@@ -27,8 +35,8 @@ describe("describeTemplateSelection(2.2–2.5)", () => {
     expect(describeTemplateSelection(null)).toEqual({ kind: "none" });
   });
 
-  it("内蔵の 4 つのプリセットは「プリセット」", () => {
-    for (const name of ["gemma4", "gemma4-think", "chatml", "chatml-nothink"] as const) {
+  it("内蔵の 6 つのプリセットは「プリセット」", () => {
+    for (const name of ["gemma4", "gemma4-think", "chatml", "chatml-nothink", "muse", "muse-think"] as const) {
       expect(describeTemplateSelection({ preset: name })).toEqual({
         kind: "preset",
         name,
@@ -76,13 +84,15 @@ describe("describeTemplateSelection(2.2–2.5)", () => {
 });
 
 describe("選択肢と値(3.2, 3.6, 4.2, 4.5)", () => {
-  it("選択肢は「指定なし」が先頭で、4 つのプリセットが続く", () => {
+  it("選択肢は「指定なし」が先頭で、6 つのプリセットが続く", () => {
     expect(TEMPLATE_CHOICES).toEqual([
       "none",
       "gemma4",
       "gemma4-think",
       "chatml",
       "chatml-nothink",
+      "muse",
+      "muse-think",
     ]);
   });
 
@@ -126,12 +136,16 @@ describe("TEMPLATE_PRESET_INFO", () => {
     );
   });
 
-  it("思考ありは gemma4-think だけで、要る組は Gemma 4 の 1 組", () => {
+  it("思考ありは gemma4-think と muse-think で、要る組はそれぞれのモデルの 1 組", () => {
     expect(TEMPLATE_PRESET_INFO["gemma4-think"]).toEqual({
       thinking: true,
       requiredThinkingTags: [GEMMA4_TAGS],
     });
-    for (const name of ["gemma4", "chatml", "chatml-nothink"] as const) {
+    expect(TEMPLATE_PRESET_INFO["muse-think"]).toEqual({
+      thinking: true,
+      requiredThinkingTags: [MUSE_TAGS],
+    });
+    for (const name of ["gemma4", "chatml", "chatml-nothink", "muse"] as const) {
       expect(TEMPLATE_PRESET_INFO[name]).toEqual({
         thinking: false,
         requiredThinkingTags: [],
@@ -231,9 +245,22 @@ describe("planTemplateChange(5.6, 5.7)", () => {
     });
   });
 
-  it("gemma4-think 以外と「指定なし」は、思考の分離の設定を書き換えない", () => {
+  it("muse-think で足した組で、Muse の応答の思考が本文と分かれる", () => {
+    const plan = planTemplateChange("muse-think", { tags: [THINK_TAGS, GEMMA4_TAGS] });
+    expect(plan.thinking).toEqual({ tags: [THINK_TAGS, GEMMA4_TAGS, MUSE_TAGS] });
+    const splitter = createThinkingSplitter(resolveThinkingTags(plan.thinking ?? undefined));
+    const chunks = ["<|message|>", "Plan.", "", "<|start|>", "assistant", " to", "=user"];
+    for (const chunk of chunks) {
+      expect(splitter.push(chunk)).toEqual({ text: "", inThinking: true });
+    }
+    splitter.push("<|message|>");
+    expect(splitter.push("首を傾げた。")).toEqual({ text: "首を傾げた。", inThinking: false });
+    expect(splitter.finish()).toEqual({ text: "首を傾げた。", unfinishedThinking: false });
+  });
+
+  it("思考ありでないプリセットと「指定なし」は、思考の分離の設定を書き換えない", () => {
     const current: ThinkingConfig = { tags: [THINK_TAGS, GEMMA4_TAGS] };
-    for (const choice of ["gemma4", "chatml", "chatml-nothink"] as const) {
+    for (const choice of ["gemma4", "chatml", "chatml-nothink", "muse"] as const) {
       expect(planTemplateChange(choice, current)).toEqual({
         template: { preset: choice },
         thinking: null,

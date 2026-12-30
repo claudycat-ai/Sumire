@@ -17,7 +17,9 @@ export type PromptTemplatePresetName =
   | "gemma4"
   | "gemma4-think"
   | "chatml"
-  | "chatml-nothink";
+  | "chatml-nothink"
+  | "muse"
+  | "muse-think";
 
 /** テンプレートを、文字列と差し込み口の並びに分けたもの。 */
 export type PromptTemplatePart =
@@ -57,10 +59,15 @@ export type PromptTemplatePresetTable = Readonly<
 /**
  * 内蔵プリセット(design.md「プリセットの中身」の表)。
  *
- * - `gemma4` / `chatml` / `chatml-nothink` は本文をプロンプトの最後(モデルの番)に置き、
+ * - `gemma4` / `chatml` / `chatml-nothink` / `muse` は本文をプロンプトの最後(モデルの番)に置き、
  *   後ろに何も付けない(要件 2.5)。
- * - `gemma4-think` は思考の場所を空けるため、本文を user の番に置き、モデルの番の開始で
- *   終える(要件 2.6)。
+ * - `gemma4-think` / `muse-think` は思考の場所を空けるため、本文を user の番に置き、
+ *   モデルの番の開始で終える(要件 2.6)。
+ * - `muse` は、本文の前に空の思考を置いて思考を止める。空の思考を置かないと、
+ *   続きが反復に崩れることがある。
+ * - `muse-think` は、モデルの番の開始に思考の宛先(` to=self`)まで書く。宛先をモデルに
+ *   選ばせると、思考を飛ばして壊れた応答になることがある。`Reasoning strength` は
+ *   思考の長さの指定で、書かないと思考が長くなる。
  * - BOS はどれにも含めない(推論サーバーが付ける)。
  */
 export const PROMPT_TEMPLATE_PRESETS: PromptTemplatePresetTable = Object.freeze({
@@ -72,6 +79,10 @@ export const PROMPT_TEMPLATE_PRESETS: PromptTemplatePresetTable = Object.freeze(
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{settings}}<|im_end|>\n<|im_start|>assistant\n{{body}}",
   "chatml-nothink":
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{settings}}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n{{body}}",
+  muse:
+    "<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{settings}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>{{body}}",
+  "muse-think":
+    "<|start|>system<|message|>{{system}}\n\nReasoning strength: 32.<|eot|><|start|>user<|message|>{{settings}}\n\n{{body}}<|eot|><|start|>assistant to=self",
 });
 
 /**
@@ -79,7 +90,7 @@ export const PROMPT_TEMPLATE_PRESETS: PromptTemplatePresetTable = Object.freeze(
  *
  * - 名前は続き生成の表と同じ。どれも内容(指示と文脈)を user の番に置き、
  *   モデルの番の開始でプロンプトを終える(要件 6.4)。
- * - 思考を止める `gemma4` / `chatml-nothink` は、モデルの番の始まりに空の思考を置く。
+ * - 思考を止める `gemma4` / `chatml-nothink` / `muse` は、モデルの番の始まりに空の思考を置く。
  *   区切りの綴りは続き生成のプリセットと同じ。
  * - `{{settings}}` は置かない(挿し絵では設定を `{{body}}` の中に入れる)。
  * - BOS はどれにも含めない(推論サーバーが付ける)。
@@ -93,6 +104,10 @@ export const ILLUSTRATION_TEMPLATE_PRESETS: PromptTemplatePresetTable = Object.f
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{body}}<|im_end|>\n<|im_start|>assistant\n",
   "chatml-nothink":
     "<|im_start|>system\n{{system}}<|im_end|>\n<|im_start|>user\n{{body}}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  muse:
+    "<|start|>system<|message|>{{system}}<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self<|message|><|eom|><|start|>assistant to=user<|message|>",
+  "muse-think":
+    "<|start|>system<|message|>{{system}}\n\nReasoning strength: 32.<|eot|><|start|>user<|message|>{{body}}<|eot|><|start|>assistant to=self",
 });
 
 /** 差し込み口の表記(完全一致)。`{{ system }}` のような揺れは文字列として扱う。 */

@@ -410,7 +410,7 @@ describe("llama-server が準備完了でないときの提案要求(llama-serve
 
     expect(mocks.toastError).toHaveBeenCalledTimes(1);
     expect(mocks.toastError).toHaveBeenCalledWith(
-      "テンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink です",
+      "テンプレートのプリセット「gemma5」はありません。使えるのは gemma4 / gemma4-think / chatml / chatml-nothink / muse / muse-think です",
     );
     expect(mocks.startLlamaServer).not.toHaveBeenCalled();
     expect(mocks.toastInfo).not.toHaveBeenCalled();
